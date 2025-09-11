@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-const headerEnd string = "\r\n"
-
 func WriteStatusLine(code int, message string) string {
 	return fmt.Sprintf("HTTP/1.1 %d %s", code, message)
 }
@@ -22,95 +20,6 @@ func WriteHeaders(conn net.Conn, statusLine string, headers map[string]string) {
 		fmt.Fprint(conn, line)
 	}
 	fmt.Fprint(conn, headerEnd)
-}
-
-type MethodHTTP int64
-
-const (
-	GET MethodHTTP = iota
-	HEAD
-	POST
-	PUT
-	DELETE
-	CONNECT
-	OPTIONS
-	TRACE
-	PATCH
-)
-
-func StrToMethodHTTP(s string) MethodHTTP {
-	var method MethodHTTP
-	switch s {
-	case "GET":
-		method = GET
-	case "HEAD":
-		method = HEAD
-	case "POST":
-		method = POST
-	case "PUT":
-		method = PUT
-	case "DELETE":
-		method = DELETE
-	case "CONNECT":
-		method = CONNECT
-	case "OPTIONS":
-		method = OPTIONS
-	case "TRACE":
-		method = TRACE
-	case "PATCH":
-		method = PATCH
-	}
-	return method
-}
-
-func (m MethodHTTP) toString() string {
-	var method string
-	switch m {
-	case GET:
-		method = "GET"
-	case HEAD:
-		method = "HEAD"
-	case POST:
-		method = "POST"
-	case PUT:
-		method = "PUT"
-	case DELETE:
-		method = "DELETE"
-	case CONNECT:
-		method = "CONNECT"
-	case OPTIONS:
-		method = "OPTIONS"
-	case TRACE:
-		method = "TRACE"
-	case PATCH:
-		method = "PATCH"
-	}
-	return method
-}
-
-type Request struct {
-	Method      MethodHTTP
-	Path        string
-	QueryParams map[string]string
-	Version     string
-	Headers     map[string]string
-	Body        []byte
-}
-
-type Response struct {
-	Body     []byte
-	HttpCode int
-	Msg      string
-}
-
-func (res Response) toString() string {
-	return fmt.Sprintf("%s %d %s", string(res.Body), res.HttpCode, res.Msg)
-}
-
-type RequestHandler func(Request) Response
-
-func (req *Request) toString() string {
-	return fmt.Sprintf("%s %s %s %s %v", req.Method.toString(), req.Path, req.Version, string(req.Body), req.QueryParams)
 }
 
 func ReadConnection(conn net.Conn) (Request, error) {
@@ -162,7 +71,7 @@ func ReadConnection(conn net.Conn) (Request, error) {
 	return req, nil
 }
 
-func handleconnection(handler RequestHandler, conn net.Conn) {
+func handleconnection(conn net.Conn) {
 	defer conn.Close()
 
 	req, err := ReadConnection(conn)
@@ -173,6 +82,7 @@ func handleconnection(handler RequestHandler, conn net.Conn) {
 	fmt.Println(req.toString())
 
 	// get body []byte and response code & msg
+	handler := getHandlerFor(req.Method, req.Path)
 	response := handler(req)
 	headers := map[string]string{
 		"Content-Length": fmt.Sprintf("%d", len(response.Body)),
@@ -183,7 +93,7 @@ func handleconnection(handler RequestHandler, conn net.Conn) {
 	conn.Write(response.Body)
 }
 
-func StartServer(handler RequestHandler) {
+func StartServer() {
 	lnc := net.ListenConfig{KeepAlive: 0}
 	ln, err := lnc.Listen(context.TODO(), "tcp", ":8080")
 	if err != nil {
@@ -194,6 +104,6 @@ func StartServer(handler RequestHandler) {
 		if err != nil {
 			panic("didn't accept")
 		}
-		handleconnection(handler, conn)
+		handleconnection(conn)
 	}
 }
